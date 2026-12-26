@@ -1,6 +1,6 @@
 /*
 
-Copyright (c) 2017 Hiroaki Tateshita
+Copyright (c) 2017-2026 Hiroaki Tateshita
 
 Permission is hereby granted, free of charge, to any person obtaining a copy 
 of this software and associated documentation files (the "Software"), to deal
@@ -28,17 +28,21 @@ package org.braincopy.jspwiki.plugin;
 
 import java.util.Map;
 
-import org.apache.wiki.WikiContext;
+import org.apache.wiki.api.core.Context;
+import org.apache.wiki.api.core.Session;
 import org.apache.wiki.api.exceptions.PluginException;
-import org.apache.wiki.api.plugin.WikiPlugin;
+import org.apache.wiki.api.plugin.Plugin;
+import org.apache.wiki.http.filter.CsrfProtectionFilter;
+import org.apache.wiki.util.TextUtil;
 
 /**
  * @author Hiroaki Tateshita
  *
  */
-public class GeoPicPlugin implements WikiPlugin {
+public class GeoPicPlugin implements Plugin {
 
-	public String execute(WikiContext context, Map<String, String> params) throws PluginException {
+	@Override
+	public String execute(Context context, Map<String, String> params) throws PluginException {
 		String result = "";
 
 		String[] parentPages = null;
@@ -53,7 +57,20 @@ public class GeoPicPlugin implements WikiPlugin {
 			parentPages = new String[1];
 			parentPages[0] = context.getName();
 		}
-		result += "<form action=\"gpupload\" enctype=\"multipart/form-data\" method=\"post\">\n";
+		for (int i = 0; i < parentPages.length; i++) {
+			parentPages[i] = TextUtil.replaceEntities(parentPages[i]);
+		}
+
+		// messages from GeoPicServlet
+		final Session session = context.getWikiSession();
+		for (String message : session.getMessages(GeoPicServlet.MESSAGE_TOPIC)) {
+			result += "<div class=\"error\">" + TextUtil.replaceEntities(message) + "</div>\n";
+		}
+		session.clearMessages(GeoPicServlet.MESSAGE_TOPIC);
+
+		result += "<form action=\"gpupload\" enctype=\"multipart/form-data\" method=\"post\" accept-charset=\"UTF-8\">\n";
+		result += "\t<input type=\"hidden\" name=\"" + CsrfProtectionFilter.ANTICSRF_PARAM + "\" value=\""
+				+ session.antiCsrfToken() + "\" />\n";
 
 		// select parent
 		result += "\t<p><label for=\"parent_page\">Select parent page</label>\n";
@@ -72,7 +89,7 @@ public class GeoPicPlugin implements WikiPlugin {
 
 		// for EXIF
 		result += "\t<p><label for=\"useExif\">Exif:</label> \n";
-		result += "\t<input type=\"checkbox\" name=\"useExif\" id=\"useExif\" value=\"1\"";
+		result += "\t<input type=\"checkbox\" name=\"useExif\" id=\"useExif\" value=\"1\" ";
 		result += "onclick=\"setEditEnable(this.checked)\" > I use Exif\n";
 		//result += "\t<input type=\"checkbox\" name=\"deleteExif\" id=\"deleteExif\" value=\"2\"";
 		//result += " > I delete Exif";
@@ -102,7 +119,7 @@ public class GeoPicPlugin implements WikiPlugin {
 		result += "\t<p>\n\t<input type=\"submit\" value=\"Upload\">\n";
 		result += "\t<input type=\"reset\" value=\"Reset\">\n\t</p>\n";
 		result += "\t<input type=\"hidden\" name=\"page\" value=\"";
-		result += context.getName() + "\" />\n";
+		result += TextUtil.replaceEntities(context.getName()) + "\" />\n";
 		result += "\t</p>\n";
 
 		result += "\t<script>\n";
