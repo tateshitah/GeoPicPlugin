@@ -94,4 +94,52 @@ public class PhotoTest {
 			assertTrue(c.getRed() > 200 && c.getBlue() < 60, "orientation " + r[0] + ": " + c);
 		}
 	}
+
+	/** Noise, which compresses badly, with a red area in the top left corner. */
+	private static byte[] large(final String format, final int w, final int h) throws Exception {
+		final BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+		final java.util.Random random = new java.util.Random(1);
+		for (int y = 0; y < h; y++) {
+			for (int x = 0; x < w; x++) {
+				image.setRGB(x, y, x < w / 4 && y < h / 4 ? 0xff0000 : random.nextInt(0x1000000));
+			}
+		}
+		final ByteArrayOutputStream out = new ByteArrayOutputStream();
+		ImageIO.write(image, format, out);
+		return out.toByteArray();
+	}
+
+	@Test
+	public void largeJpegIsMadeSmaller() throws Exception {
+		final byte[] original = large("jpeg", 3000, 2000);
+		assertTrue(original.length > Photo.MAX_ATTACHMENT_SIZE);
+		final TiffOutputSet set = new TiffOutputSet();
+		set.getOrCreateRootDirectory().add(TiffTagConstants.TIFF_TAG_ORIENTATION, (short) 6);
+		set.setGpsInDegrees(139.0, 35.0);
+		final ByteArrayOutputStream out = new ByteArrayOutputStream();
+		new ExifRewriter().updateExifMetadataLossless(original, out, set);
+
+		final Photo photo = new Photo(out.toByteArray(), "a.jpg");
+		assertTrue(photo.hasLocation());
+		assertEquals(35.0, photo.getLat(), 1e-5);
+		final byte[] attached = photo.toAttachment();
+		assertTrue(attached.length <= Photo.MAX_ATTACHMENT_SIZE, "size " + attached.length);
+		assertFalse(new Photo(attached, "a.jpg").hasLocation());
+		final BufferedImage image = ImageIO.read(new ByteArrayInputStream(attached));
+		assertEquals(1.5, (double) image.getHeight() / image.getWidth(), 0.02);
+		// turned by 90 degrees, so the red corner is now at the top right
+		final Color c = new Color(image.getRGB(image.getWidth() * 9 / 10, image.getHeight() / 10));
+		assertTrue(c.getRed() > 200 && c.getBlue() < 60, c.toString());
+	}
+
+	@Test
+	public void largeFilesWithoutExifAndPngAreMadeSmaller() throws Exception {
+		for (final String format : new String[] { "jpeg", "png" }) {
+			final byte[] attached = new Photo(large(format, 1500, 1000), "a." + format).toAttachment();
+			assertTrue(attached.length <= Photo.MAX_ATTACHMENT_SIZE, format + " size " + attached.length);
+			assertEquals("png".equals(format), attached[1] == 'P');
+			assertEquals(1.5, (double) ImageIO.read(new ByteArrayInputStream(attached)).getWidth()
+					/ ImageIO.read(new ByteArrayInputStream(attached)).getHeight(), 0.02);
+		}
+	}
 }
