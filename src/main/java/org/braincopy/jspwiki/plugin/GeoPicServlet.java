@@ -90,9 +90,20 @@ public class GeoPicServlet extends AttachmentServlet {
 		engine = Wiki.engine().find(config);
 	}
 
+	/**
+	 * The open form calls this to keep the session alive. Looking up the session is
+	 * enough for that. Answers 403 if the form belongs to a session that has ended.
+	 */
 	@Override
 	public void doGet(final HttpServletRequest req, final HttpServletResponse res) throws IOException {
-		res.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+		final String token = req.getHeader(CsrfProtectionFilter.ANTICSRF_PARAM);
+		if (token == null) {
+			res.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+			return;
+		}
+		final boolean valid = req.getSession(false) != null
+				&& Wiki.session().find(engine, req).antiCsrfToken().equals(token);
+		res.setStatus(valid ? HttpServletResponse.SC_NO_CONTENT : HttpServletResponse.SC_FORBIDDEN);
 	}
 
 	@Override

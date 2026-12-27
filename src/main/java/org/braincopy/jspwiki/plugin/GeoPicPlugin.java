@@ -41,6 +41,9 @@ import org.apache.wiki.util.TextUtil;
  */
 public class GeoPicPlugin implements Plugin {
 
+	/** Shorter than the session timeout of JSPWiki, which is 10 minutes. */
+	private static final int KEEP_ALIVE_MILLIS = 3 * 60 * 1000;
+
 	@Override
 	public String execute(Context context, Map<String, String> params) throws PluginException {
 		String result = "";
@@ -129,7 +132,20 @@ public class GeoPicPlugin implements Plugin {
 		result += "\t\tvar lon_elm = document.getElementById('lon');\n";
 		result += "\t\tlon_elm.disabled = boolEnable;\n";
 		result += "\t}\n";
+		// The session ends after some minutes without a request, and then the upload is refused.
+		result += "\t(function() {\n";
+		result += "\t\tvar timer = setInterval(function() {\n";
+		result += "\t\t\tfetch('gpupload', {headers: {'" + CsrfProtectionFilter.ANTICSRF_PARAM + "': '"
+				+ session.antiCsrfToken() + "'}, cache: 'no-store'}).then(function(res) {\n";
+		result += "\t\t\t\tif (res.status == 403) {\n";
+		result += "\t\t\t\t\tclearInterval(timer);\n";
+		result += "\t\t\t\t\tdocument.getElementById('gpexpired').style.display = 'block';\n";
+		result += "\t\t\t\t}\n\t\t\t}).catch(function() {});\n";
+		result += "\t\t}, " + KEEP_ALIVE_MILLIS + ");\n";
+		result += "\t})();\n";
 		result += "\t</script>\n";
+		result += "\t<div id=\"gpexpired\" class=\"error\" style=\"display:none\">"
+				+ "Your session has expired. Please reload this page before you upload.</div>\n";
 
 		result += "</form>\n";
 
